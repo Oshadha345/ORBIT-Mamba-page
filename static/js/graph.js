@@ -1,38 +1,71 @@
-export function graph($,group){
- const root=$('#schema')
- let inference=false,tl,mm
- function status(){
-  $('#params').textContent=inference?'57.44M → 56.48M deployed':'57.44M training parameters'
-  $('#announce').textContent=$('#params').textContent
- }
- const choose=group('#mode',i=>{
-  inference=!!i
-  if(tl){if(i)tl.play();else{status();tl.reverse()}}
-  else{$('#graph').classList.toggle('infer',inference);status()}
- })
- new IntersectionObserver(([entry],observer)=>{
-  if(!entry.isIntersecting)return
-  observer.disconnect()
-  fetch('./static/images/architecture.svg').then(r=>r.text()).then(svg=>{
-   root.innerHTML=svg
-   const g=window.gsap
-   if(!g)return
-   mm=g.matchMedia()
-   mm.add({reduce:'(prefers-reduced-motion: reduce)',full:'(prefers-reduced-motion: no-preference)'},ctx=>{
-    $('#graph').classList.remove('infer')
-    if(ctx.conditions.reduce){tl=null;choose(+inference);return}
-    const routes=root.querySelectorAll('.route')
-    const fade={duration:.14,ease:'power2.out'}
-    const pulse=g.to(routes,{strokeOpacity:.55,duration:1.2,ease:'none',repeat:1})
-    tl=g.timeline({paused:true,onComplete:status,onReverseComplete:status})
-    .to(pulse,{timeScale:0,duration:.14},0)
-    .to(routes,{strokeDasharray:(i,a)=>a.getTotalLength()+' '+a.getTotalLength(),strokeDashoffset:(i,a)=>a.getTotalLength(),duration:.24,ease:'power2.in'},.14)
-    .to('#graph .aux',{...fade,opacity:0},.38)
-    .fromTo('.cost',{opacity:0},{opacity:1,duration:.12},.52)
-    .to('#params',{duration:.12,opacity:1,onStart:status},.52)
-    tl.progress(+inference);status()
-    return ()=>{tl=null}
-   })
+// The Region path is invariant. Animate only temporary supervision.
+export function graph($, group) {
+  const root = $('#inference')
+  const schema = $('#method-schema')
+  const note = $('#method-state')
+  const gain = root.querySelector('.method-gain')
+  const auxiliary = root.querySelectorAll('.method-aux')
+  schema.append(gain)
+  root.querySelector('.method-mobile').append(gain.cloneNode(true))
+
+  let deployed = false
+  let timeline
+  const trainingText = note.textContent
+  function describe() {
+    root.dataset.phase = deployed ? 'inference' : 'training'
+    note.textContent = deployed
+      ? '57.44M → 56.48M parameters. The same checkpoint produces identical Region logits.'
+      : trainingText
+    auxiliary.forEach(node => node.setAttribute('aria-hidden', String(deployed)))
+    schema.querySelector('desc').textContent = deployed
+      ? 'Both dates → shared VMamba-S → FULL → D-RBM → WARF-FPN → change mask.'
+      : trainingDescription
+  }
+  const trainingDescription = schema.querySelector('desc').textContent
+  group('#mode', index => {
+    deployed = index === 1
+    if (timeline) {
+      if (deployed) timeline.play()
+      else timeline.reverse()
+    } else {
+      root.classList.toggle('method-static', deployed)
+      describe()
+    }
   })
- },{rootMargin:'300px'}).observe(root)
+
+  const gsap = window.gsap
+  if (!gsap) return
+  gsap.matchMedia().add({
+    reduced: '(prefers-reduced-motion: reduce)',
+    animated: '(prefers-reduced-motion: no-preference)'
+  }, context => {
+    if (context.conditions.reduced) {
+      timeline = null
+      root.classList.toggle('method-static', deployed)
+      describe()
+      return
+    }
+    root.classList.remove('method-static')
+    const pulse = gsap.to(schema.querySelector('.method-pulse'), {
+      strokeDashoffset: -210, ease: 'none', duration: 1.7, repeat: -1, paused: true
+    })
+    const observer = new IntersectionObserver(([entry]) => {
+      pulse.paused(!entry.isIntersecting || document.hidden)
+    })
+    observer.observe(schema)
+    timeline = gsap.timeline({paused: true, onComplete: describe, onReverseComplete: describe})
+      .to(pulse, {timeScale: 0, duration: 0.14, ease: 'power2.out'}, 0)
+      .to(schema.querySelector('.method-return-clip'), {
+        attr: {width: 0}, duration: 0.24, ease: 'power2.inOut'
+      }, 0.14)
+      .to(auxiliary, {y: -9, autoAlpha: 0, duration: 0.14, ease: 'power2.in'}, 0.38)
+      .fromTo(root.querySelectorAll('.method-gain'), {y: 5, autoAlpha: 0},
+        {y: 0, autoAlpha: 1, duration: 0.12, ease: 'power3.out'}, 0.52)
+    timeline.progress(+deployed)
+    describe()
+    return () => {
+      timeline = null
+      observer.disconnect()
+    }
+  })
 }

@@ -5,14 +5,19 @@ export function media($,group){
  [20,'operators','What changed?','Magnitude and direction provide different temporal evidence.','full_s1','full_s2','full_s3'],
  [44,'streams','Two objectives','Region features preserve extent. Boundary features emphasize edges.','full_s1','boundary_s1','boundary_pred'],
  [72,'inference','One prediction','The Region stream predicts the final mask on its own.','input_I1','input_I2','full_pred'],
- [92,'evidence','Look closer','WHU-CD contours show reference, prediction and overlap.','q-whu-c-edge-2','q-whu-c-edge-3','q-whu-c-edge-5']]
+ [92,'results','The contour test','WHU-CD contours show reference, prediction and overlap.','q-whu-c-edge-2','q-whu-c-edge-3','q-whu-c-edge-5']]
  let v,current=0,pending=null
  const stage=$('.stage'),html=stage.innerHTML
  function show(i){
   current=i
   const [time,id,title,desc,...files]=chapters[i]
-  $('.caption span').textContent=desc;$('.caption a').href='#'+id
-  if(!v)$('.story').innerHTML='<h3>'+title+(i===0?'</h3><div class="split-frame">':'</h3><div>')+(i?files:[files[1],files[0],files[2]]).map(f=>'<img loading="lazy" alt="" src="./static/images/'+f+'.webp">').join('')+'</div>'
+  $('.film-foot p').textContent=desc;$('.film-foot a').href='#'+id
+  if(v)return
+  const labels=[['T₁ · Roofs','T₂ · Cleared','Ground truth'],['Region · S1','Region · S2','Region · S3'],['Region · S1','Boundary · S1','Auxiliary output'],['First date','Second date','Region mask'],['Ground truth','ChangeMamba','ORBIT-Mamba']]
+  const story=$('.story')
+  story.innerHTML='<span>Two-minute explainer · Coming soon</span><h3>'+title+'</h3><div>'+
+    files.map((f,j)=>'<figure><img loading="lazy" alt="" src="./static/images/'+f+'.webp"><figcaption>'+labels[i][j]+'</figcaption></figure>').join('')+'</div>'
+  if(!matchMedia('(prefers-reduced-motion: reduce)').matches)story.animate([{opacity:.4,transform:'translateY(5px)'},{opacity:1,transform:'none'}],{duration:320,easing:'cubic-bezier(.2,.7,.2,1)'})
  }
  const choose=group('#chapters',i=>{
   show(i)
