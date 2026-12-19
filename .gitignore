@@ -1,0 +1,12 @@
+latex-project/
+_extracted_latex/
+*.zip
+node_modules/
+.DS_Store
+*.aux
+*.log
+*.fls
+*.fdb_latexmk
+_reference_sites/
+_planning/
+_site_src/

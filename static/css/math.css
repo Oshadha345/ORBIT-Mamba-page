@@ -1,0 +1,4 @@
+.eq{display:block;padding:6px 0;font:500 16px/1.55 var(--mono);overflow:auto;color:var(--ink)}
+math{font-size:1.15em}
+.eq>span{display:none}
+@supports not (math-style:normal){math{display:none}.eq>span{display:inline}}

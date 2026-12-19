@@ -1,0 +1,6 @@
+:root{
+ --paper:#F7F8FA;--card:#FFFFFF;--ink:#111827;--secondary:#475569;--space:#090E1A;--panel:#111827;--inverse:#FFFFFF;--dim:#94A3B8;
+ --region:#0EA5E9;--region-bright:#38BDF8;--region-ink:#03628B;--boundary:#F97316;--boundary-bright:#FB923C;--boundary-ink:#9A3909;--gain:#10B981;--gain-bright:#34D399;--gain-ink:#047857;--line:#DCE2EA;--line-dark:#334155;
+ --display:'Space Grotesk',Grotesk,sans-serif;--body:Inter,Body,sans-serif;--mono:'JetBrains Mono',Code,monospace;
+ --max:1200px;--gap:24px;--section:96px;--radius:16px;--frame:24px;--ease:cubic-bezier(.2,.7,.2,1);--shadow:0 4px 16px rgb(9 14 26/.05)
+}
