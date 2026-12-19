@@ -1,8 +1,8 @@
-import {data, CONFIG} from './data.js'
-import {compare} from './compare.js'
-import {graph} from './graph.js'
-import {media} from './media.js'
-import {results} from './results.js'
+import {data, CONFIG} from './data.js?v=c746f24cceb0'
+import {compare} from './compare.js?v=e4434085df5d'
+import {graph} from './graph.js?v=4f09c3d35d23'
+import {media} from './media.js?v=fb967efec6bd'
+import {results} from './results.js?v=28e8fd0fafb7'
 
 const $ = s => document.querySelector(s)
 function group(id, update) {
@@ -39,7 +39,7 @@ if (CONFIG.ARXIV_URL) {
 }
 const nav = $('nav'), menu = $('.menu'), rail = [...document.querySelectorAll('.rail a')]
 const links = [...document.querySelectorAll('.links a')]
-const sections = [...document.querySelectorAll('main > section')]
+const sections = [...document.querySelectorAll('main > section')].reverse()
 function showMenu(open) {
   menu.setAttribute('aria-expanded', open)
   nav.classList.toggle('opened', open)
@@ -64,7 +64,7 @@ function locate() {
   queued = false
   nav.classList.toggle('scrolled',scrollY>3)
   const id = scrollY+innerHeight >= document.documentElement.scrollHeight-2 ? 'cite' :
-    (sections.findLast(s=>s.getBoundingClientRect().top<=Math.min(innerHeight*.32,270))||sections[0]).id
+    (sections.find(s=>s.getBoundingClientRect().top<=Math.min(innerHeight*.32,270))||sections[0]).id
   const navID = {top:'overview',ablation:'discovery'}[id] || id
   for (const a of [...rail,...links]) {
     const on = a.hash === '#'+(a.closest('aside')?id:navID)
@@ -101,7 +101,11 @@ if(window.gsap){
     })
   })
 }
-for (const run of [media,compare,graph,discovery,results]) run($,group,data)
+// A failure in one interactive figure must not suppress the other figures.
+for (const run of [media,compare,graph,discovery,results]) {
+  try { run($,group,data) }
+  catch (error) { console.error('Could not initialize ' + run.name, error) }
+}
 
 // Swap registered ASTER observations beneath the same fixed screen grid.
 const reduce=matchMedia('(prefers-reduced-motion: reduce)')

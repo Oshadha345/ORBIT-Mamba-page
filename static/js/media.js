@@ -32,7 +32,7 @@ export function media($,group){
   v.poster=VIDEO_CONFIG.poster;v.src=VIDEO_CONFIG.mp4
   v.innerHTML='<track kind="captions" label="English" srclang="en" src="'+VIDEO_CONFIG.captions+'">'
   v.onloadedmetadata=()=>{if(pending!==null){v.currentTime=pending;pending=null}}
-  v.ontimeupdate=()=>{if(!v)return;const i=chapters.findLastIndex(c=>v.currentTime>=c[0]);if(i!==current){choose(i,false);show(i)}}
+  v.ontimeupdate=()=>{if(!v)return;const i=chapters.reduce((i,c,k)=>v.currentTime>=c[0]?k:i,0);if(i!==current){choose(i,false);show(i)}}
   v.onerror=()=>{v=null;stage.innerHTML=html;show(current)}
   stage.replaceChildren(v)
  }
