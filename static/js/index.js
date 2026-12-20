@@ -107,44 +107,93 @@ for (const run of [media,compare,boundaryLab,graph,sensitivity,discovery,gradien
   catch (error) { console.error('Could not initialize ' + run.name, error) }
 }
 
-// Swap registered ASTER observations beneath the same fixed screen grid.
-const reduce=matchMedia('(prefers-reduced-motion: reduce)')
-const cover=$('.cover'),coast=$('.coast'),motion=$('#motion')
-const years=[...document.querySelectorAll('[data-year]')]
-let frame=years.length-1,visible=false,paused=reduce.matches||!!navigator.connection?.saveData
-let timer,version=0
-function playback(){
- clearTimeout(timer)
- const action=paused?'Play background':'Pause background'
- motion.title=action
- motion.setAttribute('aria-label',action)
- motion.textContent=paused?'▶':'Ⅱ'
- if(!paused&&visible&&!document.hidden)timer=setTimeout(()=>displayYear((frame+1)%years.length),2450)
+
+// Five decoded sheets are shared by all fifteen sites. The grid never moves.
+function earthGallery(){
+  const grid = $('.mosaic'), tiles = [...grid.children], motion = $('#motion')
+  const gallery = $('#earth-gallery'), slider = gallery.querySelector('input')
+  const sheets = grid.dataset.atlases.split(' ')
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)')
+  const cache = new Map()
+  const layer = n => 'url("' + sheets[n] + '")'
+  function load(n){
+    if (!cache.has(n)) {
+      const photo = new Image()
+      photo.src = sheets[n]
+      cache.set(n,photo.decode().then(()=>photo).catch(err=>{cache.delete(n);throw err}))
+    }
+    return cache.get(n)
+  }
+  let paused = reduce.matches || !!navigator.connection?.saveData
+  let visible = false, timer, generation = 0, tick = 0
+  const frame = tiles.map(()=>4)
+  // Sweep one diagonal at a time. The middle and lower rows run at half speed.
+  const cadence = 950, step = cadence/5
+  const phases = tiles.map((_,i)=>(i%5 + 2*Math.floor(i/5))%5)
+  function play(){
+    clearTimeout(timer)
+    const token = ++generation
+    for (const a of grid.getAnimations({subtree:true})) a.finish()
+    motion.title = paused ? 'Play background' : 'Pause background'
+    motion.setAttribute('aria-label',motion.title)
+    motion.querySelector('path').setAttribute('d',paused?'M4 2v12l10-6z':'M3 2h3v12H3zm7 0h3v12h-3z')
+    if (paused || !visible || document.hidden || gallery.open) return
+    timer = setTimeout(()=>advance(token),cadence)
+  }
+  async function advance(token){
+    const start = performance.now()
+    const cells = tiles.map((_,i)=>i).filter(i=>phases[i]===tick%5 &&
+      (i<5 || Math.floor(tick/5)%2===(i<10?0:1)))
+    try {
+      await Promise.all(cells.map(i=>load((frame[i]+1)%5)))
+    } catch {
+      if (token===generation) {paused = true;play()}
+      return
+    }
+    if (token!==generation) return
+    for (const i of cells){
+      const tile = tiles[i], old = tile.firstElementChild
+      frame[i] = (frame[i]+1)%5
+      const fresh = document.createElement('i')
+      fresh.style.backgroundImage = layer(frame[i])
+      tile.append(fresh)
+      if (reduce.matches) old.remove()
+      else fresh.animate([{opacity:0},{opacity:1}],{duration:520,easing:'ease-in-out'}).onfinish=()=>old.remove()
+    }
+    tick++
+    timer = setTimeout(()=>advance(token),Math.max(50,step-(performance.now()-start)))
+  }
+  motion.onclick=()=>{paused=!paused;play()}
+  reduce.onchange=()=>{if(reduce.matches){paused=true;play()}}
+  new IntersectionObserver(([e])=>{visible=e.isIntersecting;play()}).observe(grid)
+  document.addEventListener('visibilitychange',play)
+  play()
+
+  // This view has its own manual timeline. Dates are specific to each site.
+  let request = 0
+  $('#open-atlas').onclick=()=>{
+    gallery.showModal()
+    gallery.scrollTop=0
+    play()
+  }
+  gallery.onclose=play
+  slider.oninput=async()=>{
+    const token = ++request, n = +slider.value, status = $('#atlas-status')
+    slider.setAttribute('aria-valuetext',(n+1)+' of 5')
+    status.textContent=''
+    try {await load(n)}
+    catch {
+      if(token===request) status.textContent='Could not load this observation. The previous images are still shown.'
+      return
+    }
+    if (token!==request) return
+    for (const link of gallery.querySelectorAll('[data-years]')){
+      link.querySelector('i').style.backgroundImage = layer(n)
+      link.querySelector('time').textContent = link.dataset.years.split(' ')[n]
+    }
+  }
 }
-async function displayYear(i){
- const token=++version
- const photo=new Image()
- photo.alt=''
- photo.src='./static/images/coast-'+years[i].dataset.year+'.webp'
- try{await photo.decode()}catch{if(token===version){paused=true;playback()}return}
- if(token!==version)return
- coast.getAnimations({subtree:true}).forEach(a=>a.cancel())
- const previous=coast.lastElementChild
- coast.replaceChildren(previous,photo)
- if(!reduce.matches){
-  const reveal=photo.animate([{opacity:0},{opacity:1}],{duration:paused?220:780,easing:'cubic-bezier(.2,.7,.2,1)'})
-  reveal.onfinish=()=>previous.remove()
- }else previous.remove()
- frame=i
- years.forEach((b,k)=>b.setAttribute('aria-pressed',i===k))
- playback()
-}
-years.forEach((b,i)=>b.onclick=()=>{paused=true;playback();displayYear(i)})
-motion.onclick=()=>{paused=!paused;version++;playback();if(!paused)displayYear((frame+1)%years.length)}
-reduce.onchange=()=>{if(reduce.matches){paused=true;version++;coast.getAnimations({subtree:true}).forEach(a=>a.finish());playback()}}
-new IntersectionObserver(([e])=>{visible=e.isIntersecting;playback()}).observe(cover)
-document.addEventListener('visibilitychange',playback)
-playback()
+earthGallery()
 // The teaching example uses an artificial footprint, separate from all measured data.
 function boundaryLab($,group) {
   const W=104, H=64, size=W*H
@@ -436,7 +485,7 @@ export function discovery($, group, d) {
     })
   }
 }
-// Call before discovery() so its shared study observer animates bars and the line.
+// Call before discovery() so its shared study observer animates the decoder bars.
 export function sensitivity($,group,d){
   const best = (rows,key) => rows.reduce((a,b)=>+b[key]>+a[key]?b:a)
   const top = best(d.decoder,'T.BF1')
@@ -456,29 +505,58 @@ export function sensitivity($,group,d){
   const list = $('#weight-plot ol')
   const line = $('#weight-plot path')
   const reduce = matchMedia('(prefers-reduced-motion: reduce)')
-  list.innerHTML = series.map(row=>'<li><span>'+row.lambda_B+'</span> <b></b></li>').join('')
+  list.innerHTML = series.map(row=>'<li><span>'+row.lambda_B+'</span> <b></b><i aria-hidden="true"></i></li>').join('')
   const marks = [...list.querySelectorAll('b')]
-  function plot(index, animate=true){
+  const dots = [...list.querySelectorAll('i')]
+  let current, target, tween, observer
+
+  // The solid path and dots share coordinates for the entire tween. No dash
+  // lengths depend on the ratio between the SVG viewBox and its screen size.
+  function draw(y){
+    current = y
+    line.setAttribute('d', 'M'+y.map((v,i)=>(2*i+1)+' '+v).join(' L'))
+    dots.forEach((dot,i)=>{ dot.style.top = y[i]+'%' })
+  }
+  function move(start,duration){
+    tween?.kill()
+    if(!window.gsap || reduce.matches || !start) return draw(target)
+    const progress = {t:0}
+    tween = window.gsap.to(progress,{
+      t:1,duration,ease:'power3.out',
+      onUpdate:()=>draw(start.map((v,i)=>v+(target[i]-v)*progress.t)),
+      onComplete:()=>draw(target)
+    })
+  }
+  function plot(index){
+    observer?.disconnect()
     const metric = metrics[index], values = series.map(r=>+r[metric])
     const min = Math.min(...values), max = Math.max(...values)
-    // Settings are categorical. Each point has its exact score and weight.
-    const heights = values.map(v=>88-(v-min)*64/(max-min))
-    const path = 'M'+heights.map((h,i)=>(2*i+1)+' '+h).join(' L')
-    const move = animate && window.gsap && !reduce.matches
+    target = values.map(v=>88-(v-min)*64/(max-min))
     list.setAttribute('aria-label','Boundary weight and test '+labels[index]+' (%)')
-    if(move) window.gsap.to(line,{attr:{d:path},duration:.45,ease:'power3.out',overwrite:true})
-    else line.setAttribute('d',path)
     marks.forEach((mark,i)=>{
       mark.textContent = series[i][metric]
       mark.parentElement.classList.toggle('peak',values[i]===max)
-      const top = heights[i]+'%'
-      if(move) window.gsap.to(mark,{top,duration:.45,ease:'power3.out',overwrite:true})
-      else mark.style.top=top
     })
+    move(current,.45)
   }
   const peak = best(series,metrics[0])
   $('#weight-conclusion').innerHTML = 'All three scores peak at <strong>λ<sub>B</sub> = '+
     peak.lambda_B+'</strong>. Higher weights give the edge loss more influence, but none improves on that BF1.'
   group('#weight-metric',i=>plot(i))
-  plot(0,false)
+  plot(0)
+  if(window.gsap && !reduce.matches && 'IntersectionObserver' in window){
+    observer = new IntersectionObserver(entries=>{
+      if(!entries.some(entry=>entry.intersectionRatio>=.2)) return
+      observer.disconnect()
+      move(target.map(()=>88),.85)
+    }, {threshold:.2})
+    observer.observe($('#weight-plot'))
+  }
+  reduce.addEventListener('change',()=>{
+    if(reduce.matches){
+      observer?.disconnect()
+      tween?.kill()
+      draw(target)
+    }
+  })
 }
