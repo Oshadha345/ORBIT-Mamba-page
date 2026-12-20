@@ -1,8 +1,8 @@
-import {data, CONFIG} from './data.js?v=c746f24cceb0'
+import {data, CONFIG} from './data.js?v=b414a4ebfb01'
 import {compare} from './compare.js?v=e4434085df5d'
 import {graph} from './graph.js?v=4f09c3d35d23'
 import {media} from './media.js?v=fb967efec6bd'
-import {results} from './results.js?v=28e8fd0fafb7'
+import {results} from './results.js?v=6bb97f1e6d20'
 
 const $ = s => document.querySelector(s)
 function group(id, update) {
@@ -102,7 +102,7 @@ if(window.gsap){
   })
 }
 // A failure in one interactive figure must not suppress the other figures.
-for (const run of [media,compare,graph,discovery,results]) {
+for (const run of [media,compare,boundaryLab,graph,sensitivity,discovery,gradientPath,results]) {
   try { run($,group,data) }
   catch (error) { console.error('Could not initialize ' + run.name, error) }
 }
@@ -145,7 +145,114 @@ reduce.onchange=()=>{if(reduce.matches){paused=true;version++;coast.getAnimation
 new IntersectionObserver(([e])=>{visible=e.isIntersecting;playback()}).observe(cover)
 document.addEventListener('visibilitychange',playback)
 playback()
+// The teaching example uses an artificial footprint, separate from all measured data.
+function boundaryLab($,group) {
+  const W=104, H=64, size=W*H
+  const shift=$('#roof-shift')
+  let tolerance=2
 
+  function roof(dx,omit=false) {
+    const mask=new Uint8Array(size)
+    for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+      const u=x-dx
+      mask[y*W+x]= (u>=12 && u<78 && y>=13 && y<37) ||
+                    (!omit && u>=12 && u<34 && y>=37 && y<54) ||
+                    (u>=52 && u<78 && y>=37 && y<48) ||
+                    (u>=38 && u<63 && y>=7 && y<13)
+    }
+    return mask
+  }
+
+  // A summed-area table gives the count of "on" pixels in each square window.
+  function morph(mask,r,band=false) {
+    const stride=W+1, sums=new Int32Array(stride*(H+1))
+    for(let y=0;y<H;y++){
+      let row=0
+      for(let x=0;x<W;x++){
+        row+=mask[y*W+x]
+        sums[(y+1)*stride+x+1]=row+sums[y*stride+x+1]
+      }
+    }
+    const result=new Uint8Array(size),area=(2*r+1)**2
+    for(let y=0;y<H;y++)for(let x=0;x<W;x++) {
+      const top=Math.max(0,y-r)*stride,bottom=Math.min(H,y+r+1)*stride
+      const left=Math.max(0,x-r),right=Math.min(W,x+r+1)
+      const count=sums[bottom+right]-sums[bottom+left]-sums[top+right]+sums[top+left]
+      result[y*W+x]=count>0 && (!band || count<area)
+    }
+    return result
+  }
+  const truth=roof(0), ref=morph(truth,2,true)
+  const pixels=mask=>mask.reduce((n,v)=>n+v,0)
+  const overlap=(a,b)=>a.reduce((sum,v,i)=>sum+v*b[i],0)
+  const pct=x=>(x*100).toFixed(2)+'%'
+  function draw(id,paint) {
+    const ctx=$(id).getContext('2d'), frame=ctx.createImageData(W,H)
+    for(let i=0;i<size;i++) {
+      const rgb=paint(i)
+      if(!rgb)continue
+      frame.data[4*i]=rgb>>16
+      frame.data[4*i+1]=(rgb>>8)&255
+      frame.data[4*i+2]=rgb&255
+      frame.data[4*i+3]=255
+    }
+    ctx.putImageData(frame,0,0)
+  }
+  function score() {
+    const omit=$('#bf-wing').getAttribute('aria-pressed')==='true'
+    const dx=Number(shift.value),pred=roof(dx,omit),edge=morph(pred,2,true)
+    const nearTruth=morph(ref,tolerance), nearPred=morph(edge,tolerance)
+    const f1=2*overlap(pred,truth)/(pixels(pred)+pixels(truth))
+    // Neither band is empty for the slider's range of valid translations.
+    const p=overlap(edge,nearTruth)/pixels(edge), r=overlap(ref,nearPred)/pixels(ref)
+    const bf1=p+r ? 2*p*r/(p+r) : 0
+    draw('#roof-fill',i=>truth[i] ? (pred[i]?0x0369a1:0xc2410c) : pred[i]?0x7dd3fc:0)
+    draw('#roof-edge',i=>{
+      if(edge[i] || ref[i])return (edge[i] && nearTruth[i] || ref[i] && nearPred[i]) ? 0xf97316:0x1e293b
+      return truth[i]?0xe2e8f0:0
+    })
+    $('#pixel-f1').textContent=pct(f1)
+    $('#edge-f1').textContent=pct(bf1)
+    $('#bp').textContent=pct(p)
+    $('#br').textContent=pct(r)
+    $('#shift-readout').textContent=dx+' px'
+    shift.setAttribute('aria-valuetext',dx+' pixels')
+    $('#bf-reading').textContent=(omit ? 'The predicted roof is missing a wing. The exposed edge also adds a new predicted boundary.' :
+      !dx ? 'The masks coincide. Every changed pixel and every band pixel matches.' :
+      dx<=tolerance ? 'All boundary pixels still have a match within tolerance, even though the masks differ.' :
+      'The two roofs have the same area. Some edges now fall outside the '+tolerance+' px tolerance.')+
+      ' Simulated F1 '+pct(f1)+' · BF1 '+pct(bf1)+'.'
+  }
+  const select=group('#bf-radius',i=>{tolerance=[1,2,6][i];score()})
+  shift.oninput=score
+  const wing=$('#bf-wing')
+  function toggleWing(on){
+    wing.setAttribute('aria-pressed',on)
+    wing.textContent=on?'Restore wing':'Remove wing'
+  }
+  wing.onclick=()=>{toggleWing(wing.getAttribute('aria-pressed')!=='true');score()}
+  $('#bf-reset').onclick=()=>{shift.value=5;toggleWing(false);select(1)}
+  score()
+}
+
+function gradientPath($,group,d) {
+  const root=$('#gradient-path')
+  const descriptions=[
+    'The boundary loss is switched off. Only the Region objective and its side losses train the shared features.',
+    'The Boundary head learns from S1 and S2. Its gradient stops before the encoder, leaving the shared features under Region supervision.',
+    'The Boundary loss also updates the stem, S1 and S2. The Region decoder uses these shared features after the auxiliary head is removed.'
+  ]
+  group('#gradient-mode',i=>{
+    const row=d.controls[i]
+    root.dataset.control=row.Variant
+    $('#gradient-explain').textContent=descriptions[i]
+    $('#route-note').textContent=['No boundary loss','Gradient stopped','Gradient reaches encoder'][i]
+    $('#gradient-score').textContent=row['T.BF1@2']+'% BF1'
+    $('#gradient-f1').textContent=row['T.F1']+'% F1'
+    for(const [j,el] of [...document.querySelectorAll('#gradient-bars > div')].entries())
+      el.classList.toggle('gradient-focus',i===j)
+  })(2)
+}
 // Operator choices and matched controls. Only summary labels use derived means.
 export function discovery($, group, d) {
   const reduce = matchMedia('(prefers-reduced-motion: reduce)')
@@ -162,9 +269,32 @@ export function discovery($, group, d) {
   // Keep the same focus targets while changing validation/test split or metric.
   const grid = $('#pair-grid')
   const terms = {
-    AD: '|Δ|', FP: '[F₁, F₂]', SD: 'Δ', FA: '[FP, A]',
+    AD: 'A', FP: '[F₁, F₂]', SD: 'Δ', FA: '[FP, A]',
     AS: '[A, Δ]', FS: '[FP, Δ]', FULL: '[FP, A, Δ]'
   }
+  // Show which feature channels are concatenated before projection.
+  const inputs = {
+    AD: 'A', FP: '12', SD: 'Δ', FA: '12A', AS: 'AΔ', FS: '12Δ', FULL: '12AΔ'
+  }
+  const definitions = {
+    AD: 'Absolute difference · How much each feature changed, regardless of direction.',
+    FP: 'Feature pair · Keeps both dates so the model can compare their appearance.',
+    SD: 'Signed difference · Preserves which features increased and which decreased.',
+    FA: 'Features and absolute difference · Adds the size of each change to both dates.',
+    AS: 'Absolute and signed differences · Combines size and direction. The Boundary stream uses AS at S1 and S2.',
+    FS: 'Features and signed difference · Adds the direction of change to both dates.',
+    FULL: 'Full representation · Both dates, change magnitude and direction. The Region stream uses FULL at all four scales.'
+  }
+  const channels = [...document.querySelectorAll('.operator-channels span')]
+  const choice = label => '<button type="button" aria-pressed="false">' + label + '</button>'
+  $('#operator-key').innerHTML = d.ops.map(choice).join('')
+  group('#operator-key', i => {
+    const op = d.ops[i]
+    $('#operator-meaning').textContent = definitions[op]
+    channels.forEach((el,k) => el.classList.toggle('included', inputs[op].includes('12AΔ'[k])))
+    $('#operator-formula').textContent = op + ' = ' + terms[op]
+  })(d.ops.indexOf('FULL'))
+
   let split = 'V', metric = 0
   const n = d.ops.length
   let selected = d.ops.indexOf('FULL') * n + d.ops.indexOf('AS')
@@ -215,6 +345,36 @@ export function discovery($, group, d) {
     $('#study-grid').hidden = i === 0
   })
 
+  // Each objective has a separate percentile ranking. Do not compare the scores.
+  const criteria = {
+    'Region accuracy': 'F1 across all four evaluations',
+    'Boundary accuracy': 'BF1 across all four evaluations',
+    'Cross-dataset transfer': 'F1 and BF1 on the two transfer targets',
+    'Overall balanced': 'F1 and BF1 across all four evaluations'
+  }
+  const sources = [
+    ['Validation','DSIFN validation'], ['Test','DSIFN test'],
+    ['SYSU-CD','SYSU-CD transfer'], ['LEVIR-CD+','LEVIR-CD+ transfer']
+  ]
+  $('#application-choice').innerHTML = d.selection.map(row => choice(row.Application)).join('')
+  group('#application-choice', i => {
+    const row = d.selection[i]
+    const [r,b] = row.Pair.split('/')
+    const key = row.Application
+    $('#application-readout').innerHTML =
+      '<div class="app-criterion">Ranked by ' + criteria[key] +
+      ' · Normalized percentile <b>' + row.Score + '</b></div>' +
+      '<div class="app-values"><div><span>Region / Boundary</span>' +
+      '<b><span>' + r + '</span> / <span>' + b + '</span></b></div>' +
+      sources.map(([source,label],j) => {
+        const [f,bf] = row[source].split('/')
+        const active = j >= 2 || key !== 'Cross-dataset transfer'
+        const value = (v, used) => active && used ? '<strong>' + v + '</strong>' : v
+        return '<div><span>' + label + '</span><b>' + value(f,key !== 'Boundary accuracy') +
+          ' / ' + value(bf,key !== 'Region accuracy') + '</b></div>'
+      }).join('') + '</div><div class="app-unit">F1 / BF1 (%) · Bold scores contribute to this ranking</div>'
+  })(d.selection.findIndex(row => row.Application === 'Overall balanced'))
+
   const stageNotes = [
     $('#stage-note').textContent,
     'At S2, the Boundary stream still receives fine spatial features. This is the last scale where the Boundary loss directly supervises the encoder.',
@@ -238,7 +398,7 @@ export function discovery($, group, d) {
   $('#gradient-bars').innerHTML = d.controls.map(r =>
     '<div><div>' + valueBar(r['T.F1']) + valueBar(r['T.BF1@2']) + '</div><small>' +
     r.Variant + '</small>' + r.Configuration + '</div>').join('')
-  const steps = ['Baseline','+ WARF-FPN','+ FULL','+ R-Mod','+ Bnd','+ Grad']
+  const steps = ['Baseline','+ WARF-FPN','+ FULL','+ Region gate','+ Boundary','+ Gradients']
   const paramsMax = Math.max(...d.components.map(r => +r.Params_M))
   $('#build-steps tbody').innerHTML = d.components.map((r,i) =>
     '<tr><th scope="row"><span>' + r.Variant + '</span>' + steps[i] + '</th>' +
@@ -275,4 +435,50 @@ export function discovery($, group, d) {
       return () => observer.disconnect()
     })
   }
+}
+// Call before discovery() so its shared study observer animates bars and the line.
+export function sensitivity($,group,d){
+  const best = (rows,key) => rows.reduce((a,b)=>+b[key]>+a[key]?b:a)
+  const top = best(d.decoder,'T.BF1')
+  $('#decoder-study tbody').innerHTML = d.decoder.map(row=>{
+    const bf = row['T.BF1']
+    const bar = '<span aria-hidden="true"><i data-grow style="width:'+100*bf/top['T.BF1']+'%"></i></span>'
+    return '<tr class="'+(row===top?'peak':'')+'"><th scope="row"><span>'+row.Variant+'</span>'+
+      (row.Decoder==='MRF'?'Multiple fields':row.Decoder==='ARF'?'Adaptive fields':row.Decoder)+'</th><td>'+row['T.F1']+'</td><td><div>'+bar+bf+'</div></td></tr>'
+  }).join('')
+  const plain = d.decoder.find(r=>r.Decoder==='WARF-FPN')
+  $('#decoder-conclusion').innerHTML = 'With deep supervision (DS), WARF-FPN reaches <strong>'+
+    top['T.BF1']+'% BF1</strong> compared with '+plain['T.BF1']+'% for the same decoder without it.'
+
+  const series = d.weights
+  const metrics = ['T.BF1@2','T.F1','T.IoU']
+  const labels = ['BF1','F1','IoU']
+  const list = $('#weight-plot ol')
+  const line = $('#weight-plot path')
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)')
+  list.innerHTML = series.map(row=>'<li><span>'+row.lambda_B+'</span> <b></b></li>').join('')
+  const marks = [...list.querySelectorAll('b')]
+  function plot(index, animate=true){
+    const metric = metrics[index], values = series.map(r=>+r[metric])
+    const min = Math.min(...values), max = Math.max(...values)
+    // Settings are categorical. Each point has its exact score and weight.
+    const heights = values.map(v=>88-(v-min)*64/(max-min))
+    const path = 'M'+heights.map((h,i)=>(2*i+1)+' '+h).join(' L')
+    const move = animate && window.gsap && !reduce.matches
+    list.setAttribute('aria-label','Boundary weight and test '+labels[index]+' (%)')
+    if(move) window.gsap.to(line,{attr:{d:path},duration:.45,ease:'power3.out',overwrite:true})
+    else line.setAttribute('d',path)
+    marks.forEach((mark,i)=>{
+      mark.textContent = series[i][metric]
+      mark.parentElement.classList.toggle('peak',values[i]===max)
+      const top = heights[i]+'%'
+      if(move) window.gsap.to(mark,{top,duration:.45,ease:'power3.out',overwrite:true})
+      else mark.style.top=top
+    })
+  }
+  const peak = best(series,metrics[0])
+  $('#weight-conclusion').innerHTML = 'All three scores peak at <strong>λ<sub>B</sub> = '+
+    peak.lambda_B+'</strong>. Higher weights give the edge loss more influence, but none improves on that BF1.'
+  group('#weight-metric',i=>plot(i))
+  plot(0,false)
 }

@@ -7,9 +7,9 @@
 <meta name="citation_author" content="Dineth Perera"><meta name="citation_author" content="Thaariq Firdous"><meta name="citation_author" content="Oshadha Samarakoon"><meta name="citation_author" content="Roshan Godaliyadda"><meta name="citation_author" content="Vijitha Herath"><meta name="citation_author" content="Parakrama Ekanayake">
 <meta name="description" content="Explore how ORBIT-Mamba uses separate temporal evidence for regions and boundaries to detect change in satellite images.">
 <link rel="icon" type="image/svg+xml" href="./static/images/logo.svg?v=9ec79e8433d5">
-<link rel="stylesheet" href="./static/css/tokens.css?v=c4550b8b4c0c"><link rel="stylesheet" href="./static/css/fonts.css?v=ac6d905e51e1"><link rel="stylesheet" href="./static/css/page.css?v=6d4f13222163"><link rel="stylesheet" href="./static/css/math.css?v=a84f93bcf61c">
+<link rel="stylesheet" href="./static/css/tokens.css?v=c4550b8b4c0c"><link rel="stylesheet" href="./static/css/fonts.css?v=ac6d905e51e1"><link rel="stylesheet" href="./static/css/page.css?v=79191688241e"><link rel="stylesheet" href="./static/css/math.css?v=a84f93bcf61c">
 <script defer src="./static/js/gsap.min.js?v=3d1bea374ab1"></script>
-<script type="module" src="./static/js/index.js?v=3d77ba4e0111"></script>
+<script type="module" src="./static/js/index.js?v=8f22c39d5a95"></script>
 <noscript><style>.seg,.cue,.timebar>div,.rail,.film,.compare-action,#copy,.bench-filters,#bench-expand,.inspect-tools,#viewer-grid,.viewport input,.grip{display:none!important}.viewport img:first-child{clip-path:none}.viewport img+img{display:none}</style></noscript>
 </head>
 <body>
@@ -39,7 +39,9 @@
  </div>
  <div class="timebar"><a href="https://science.nasa.gov/earth/earth-observatory/world-of-change/dubai/">Dubai · Terra ASTER ↗</a><div role="group" aria-label="Background observation year"><button data-year="2000" aria-pressed="false">2000</button><button data-year="2002" aria-pressed="false">2002</button><button data-year="2004" aria-pressed="false">2004</button><button data-year="2007" aria-pressed="false">2007</button><button data-year="2011" aria-pressed="true">2011</button><button id="motion" aria-label="Pause background">Ⅱ</button></div></div>
  </div></div>
- <div class="wrap"><div class="stats"><a href="#results" class="card stat gain"><strong>4 / 4</strong><b>Highest boundary F1</b><span>Across all four benchmarks</span></a><a href="#results" class="card stat region"><strong>3 / 4</strong><b>Highest changed-class F1</b><span>SYSU-CD · 2nd at 84.35%</span></a><a href="#results" class="card stat gain"><strong>−40.9%</strong><b>WHU-CD tile area error</b><span>MAE 184.80 px² · vs. ChangeMamba</span></a><a href="#inference" class="card stat boundary"><strong>0 FLOPs</strong><b>Extra boundary inference cost</b><span>57.44M → 56.48M parameters</span></a></div>
+ <div class="wrap"><div class="stats"><a href="#bf1" class="card stat gain"><strong>4 / 4</strong><b>Highest boundary F1 (BF1)</b><span>Across all four benchmarks</span></a><a href="#results" class="card stat region"><strong>3 / 4</strong><b>Highest changed-class F1</b><span>SYSU-CD · 2nd at 84.35%</span></a><a href="#results" class="card stat gain"><strong>−40.9%</strong><b>WHU-CD tile area error</b><span>MAE 184.80 px² · vs. ChangeMamba</span></a><a href="#inference" class="card stat boundary"><strong>0 FLOPs</strong><b>Extra boundary inference cost</b><span>57.44M → 56.48M parameters</span></a></div>
+ <p class="boundary-callout"><span>Boundary feedback to the encoder raised DSIFN-CD test BF1 by <b>2.08 points</b> over detached supervision.</span>
+ <span class="jump-links"><a href="#bf1">How BF1 works →</a><a href="#gradient-path">Trace the gain →</a></span></p>
  <div class="film" id="film"><div class="stage"><div class="story"></div></div>
  <div class="film-foot"><p aria-live="polite"></p><a href="#change">Explore section →</a></div><div class="seg" id="chapters" role="group" aria-label="Preview chapters"><button aria-pressed="true"><small>00:00</small>Change</button><button aria-pressed="false"><small>00:20</small>Operators</button><button aria-pressed="false"><small>00:44</small>Two streams</button><button aria-pressed="false"><small>01:12</small>Inference</button><button aria-pressed="false"><small>01:32</small>Evidence</button></div></div></div>
 </section>
@@ -61,43 +63,144 @@
  <p id="mask-label" aria-live="polite">Ground truth · White marks the changed area.</p>
  </div></div>
 </article>
+<article class="card boundary-lab" id="bf1" aria-labelledby="bf-title">
+  <header>
+    <div><div class="edge-kicker">Boundary F1 · BF1</div>
+    <h3 id="bf-title">How closely does the prediction follow the roofline?</h3></div>
+    <span class="cue">Interactive · Simulated roof</span>
+  </header>
+  <p>Changed-class F1 rewards overlapping pixels. Boundary F1 asks whether the outlines line up. Shift the prediction or remove a wing to see how the two scores respond.</p>
+  <div class="bf-controls">
+    <label for="roof-shift">Prediction shift <output for="roof-shift" id="shift-readout">5 px</output></label>
+    <input id="roof-shift" type="range" min="0" max="12" value="5" step="1">
+    <span>Matching tolerance</span>
+    <div role="group" class="seg" id="bf-radius" aria-label="Matching tolerance">
+      <button aria-pressed="false">1 px</button><button aria-pressed="true">2 px</button><button aria-pressed="false">6 px</button>
+    </div>
+    <button aria-pressed="false" id="bf-wing">Remove wing</button><button id="bf-reset">Reset</button>
+  </div>
+  <div class="bf-views">
+    <figure>
+      <figcaption>Changed pixels <b>F1 <output id="pixel-f1"></output></b></figcaption>
+      <canvas role="img" width="104" height="64" id="roof-fill" aria-label="Overlap between the reference roof and the shifted prediction"></canvas>
+      <div class="bf-key"><span>Overlap</span><span>Missed</span><span>Extra</span></div>
+    </figure>
+    <figure>
+      <figcaption>Boundary bands <b>BF1 <output id="edge-f1"></output></b></figcaption>
+      <canvas role="img" width="104" height="64" id="roof-edge" aria-label="Band pixels matched in either direction and unmatched edge pixels"></canvas>
+      <div class="bf-key"><span>Matched</span><span>Unmatched</span></div>
+    </figure>
+    <div class="bf-score">
+      <h4>Match in both directions</h4>
+      <p>Precision measures how much of the predicted band is near the reference. Recall checks the reverse.</p>
+      <div class="bf-number"><span>Precision · P</span><output id="bp"></output></div>
+      <div class="bf-number"><span>Recall · R</span><output id="br"></output></div>
+      <div class="bf-formula" aria-label="Boundary F1 is the harmonic mean of precision and recall">BF1 = 2PR / (P + R)</div>
+    </div>
+  </div>
+  <p class="bf-caption" id="bf-reading" aria-live="polite"></p>
+  <div class="bf-protocol">
+    <div><h4>Extract each band</h4><p>Start with the thresholded Region prediction and the reference mask. For each, subtract the eroded mask from the dilated mask at a fixed radius of <strong>2 px</strong>.</p></div>
+    <div><h4>Score one image</h4><p>A match requires a pixel of the other band within a square of radius <strong>2 px</strong> for the benchmark. Two empty bands score 1. One empty band or no matches scores 0.</p></div>
+    <div><h4>Average over images</h4><p><strong>BF1</strong> weights every image equally, including unchanged tiles. <strong>BF1-C</strong> averages only tiles with reference changes, including missed changes. We report it at 1, 2 and 6 px.</p></div>
+  </div>
+  <div class="bf-footer">Synthetic masks illustrate the metric. All reported benchmarks use the final Region mask. <a href="#results">Compare measured BF1 →</a></div>
+</article>
+
 </div></section>
 <section class="band soft" id="method">
   <div class="wrap">
     <header class="section-head">
       <div class="eyebrow">Method</div>
       <h2>Two objectives, one shared encoder,<br class="method-break"> zero extra inference cost</h2>
-      <p>Learn the shape of a change while training. At deployment, the Region stream alone draws the mask.</p>
+      <p>Both streams read the same encoder. During training, edge errors update its stem and first two stages. At inference the Region decoder can still use those features to trace a roof without running the Boundary head.</p>
     </header>
-    <div class="method-steps">
+    <div id="streams" class="method-steps">
       <article class="card">
-        <div class="method-key"><b>1</b> VMamba-S</div>
-        <h3>A shared multi-scale eye</h3>
-        <p>One encoder reads both dates at four scales. Fine features pick out roof corners. Coarse features show how the building fits into its surroundings.</p>
+        <header><span>1</span><h3>VMamba-S</h3><small>Shared encoder</small></header>
+        <svg class="module-art" viewBox="0 0 300 124" role="img" aria-label="The two dates pass through the same encoder at four scales. The grid spacing doubles from one stage to the next.">
+          <defs>
+            <clipPath id="date-corners"><rect x="12" y="10" width="46" height="46" rx="6"/><rect x="12" y="68" width="46" height="46" rx="6"/></clipPath>
+            <g id="stage-pair" stroke="#7c96b0" stroke-width="1.2">
+              <rect x="-20" y="-20" width="40" height="40" rx="5" fill="#d7e6f3"/>
+              <path d="M-10 -20V20 M0 -20V20 M10 -20V20 M-20 -10H20 M-20 0H20 M-20 10H20" stroke="white" stroke-width="2"/>
+            </g>
+            <g id="encoder-scale-row">
+              <path d="M60 0H269" fill="none" stroke="#7c96b0" stroke-width="1.6"/>
+              <path d="M75 -4L79 0 75 4" stroke="#50677e" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+              <use href="#stage-pair" transform="translate(106)"/>
+              <use href="#stage-pair" transform="translate(166) scale(.77)"/>
+              <use href="#stage-pair" transform="translate(220) scale(.59)"/>
+              <use href="#stage-pair" transform="translate(269) scale(.46)"/>
+            </g>
+          </defs>
+          <g clip-path="url(#date-corners)">
+            <image href="./static/images/input_I1.webp" x="12" y="10" width="46" height="46"/>
+            <image href="./static/images/input_I2.webp" x="12" y="68" width="46" height="46"/>
+          </g>
+          <use href="#encoder-scale-row" y="28"/>
+          <use href="#encoder-scale-row" y="96"/>
+          <g text-anchor="middle" fill="#334155">
+            <text x="106" y="67">S1</text><text x="166" y="67">S2</text><text x="220" y="67">S3</text><text x="269" y="67">S4</text>
+          </g>
+        </svg>
+        <p>VMamba-Small reads both dates with the same weights. Fine scales retain roof corners and coarse scales supply context. At each scale the signed change is <strong>Δ = F₂ − F₁</strong>.</p>
       </article>
       <article class="card">
-        <div class="method-key"><b>2</b> FULL / AS</div>
-        <h3>Evidence for each task</h3>
-        <p>The Region stream sees both dates. The Boundary stream uses the size and direction of their difference, Δ = F₂ − F₁, to locate edges.</p>
+        <header><span>2</span><h3>D-RBM</h3><small>Feature gates</small></header>
+        <svg class="module-art" viewBox="0 0 300 124" role="img" aria-label="Region uses FULL at S1 through S4. Boundary uses AS only at S1 and S2. A schematic footprint illustrates area and perimeter.">
+          <defs>
+            <path id="footprint" d="M-17 -18H18V3H6V18H-17Z" stroke-width="2.4" stroke-linejoin="round" transform="rotate(-17)"/>
+          </defs>
+          <rect x="10" y="9" width="280" height="49" rx="11" fill="#E0F2FE"/>
+          <rect x="10" y="66" width="280" height="49" rx="11" fill="#FFEDD5"/>
+          <g fill="#0369A1">
+            <circle cx="27" cy="33" r="5"/>
+            <text x="42" y="38">FULL</text><text x="129" y="38">Region</text>
+            <path d="M85 33H118" stroke="#0EA5E9" stroke-width="2.5"/>
+            <use x="254" y="33" href="#footprint" fill="#0EA5E9" stroke="#0369A1"/>
+          </g>
+          <g fill="#C2410C">
+            <path d="M27 83L34 90 27 97 20 90Z"/>
+            <text x="42" y="95">AS</text><text x="129" y="95">Boundary</text>
+            <path d="M85 90H118" stroke="#F97316" stroke-dasharray="6 3" stroke-width="2.5"/>
+            <use x="254" y="90" href="#footprint" fill="none" stroke="#C2410C"/>
+          </g>
+        </svg>
+        <p>Differential Region–Boundary Modulation scales Region features by <strong>1.1–1.4×</strong> while preserving their sign. The Boundary gate mixes Sobel gradients with a learned edge response.</p>
       </article>
       <article class="card">
-        <div class="method-key"><b>3</b> Training only</div>
-        <h3>A temporary teacher</h3>
-        <p>Errors at the edges teach the early encoder layers to preserve detail. Once training ends, the model keeps what it learned and drops the extra branch.</p>
-      </article>
-    </div>
-    <div id="streams" class="method-streams">
-      <article class="card">
-        <h3>Region stream</h3>
-        <div class="method-module">D-RBM + WARF-FPN</div>
-        <p>D-RBM strengthens each activation by a factor of 1.1–1.4 while preserving its sign. WARF-FPN adapts its field of view using dilation rates of 1, 2 and 3 at the coarser scales. It blends these features with fine detail to predict the change mask.</p>
-        <div class="method-formula" aria-label="FULL concatenates both dates, the absolute difference and the signed difference">FULL = [F₁, F₂, |Δ|, Δ]</div>
-      </article>
-      <article class="card">
-        <h3>Boundary stream</h3>
-        <div class="method-module">Training-only supervision</div>
-        <p>At S1 and S2, D-RBM blends Sobel gradients with a learned edge response. The boundary head compares its prediction with the edges of the reference mask. Gradients travel back to the stem and the first two encoder stages.</p>
-        <div class="method-formula" aria-label="AS concatenates the absolute difference and the signed difference">AS = [|Δ|, Δ]</div>
+        <header><span>3</span><h3 title="Weighted Adaptive Receptive Field Feature Pyramid Network">WARF-FPN</h3><small>Region decoder</small></header>
+        <svg class="module-art" viewBox="0 0 300 124" role="img" aria-label="At stages two through four, three nine-point filters sample progressively wider neighborhoods using dilation rates one, two and three.">
+          <defs>
+            <pattern id="sample-lattice" patternUnits="userSpaceOnUse" x="5" y="5" width="10" height="10">
+              <circle cx="5" cy="5" r="1.7" fill="#b4c4d3"/>
+            </pattern>
+            <g id="sample-board">
+              <rect width="80" height="80" rx="10" fill="#FFFFFF" stroke="#d6e4ee"/>
+              <rect width="70" height="70" x="5" y="5" fill="url(#sample-lattice)"/>
+            </g>
+          </defs>
+          <g transform="translate(12 10)">
+            <use href="#sample-board"/>
+            <path d="M30 30h20v20h-20Z" fill="#0EA5E9" fill-opacity=".09" stroke="#7dd3fc" stroke-width="1.5"/>
+            <g fill="#0EA5E9"><circle cx="30" cy="30" r="3.6"/><circle cx="40" cy="30" r="3.6"/><circle cx="50" cy="30" r="3.6"/><circle cx="30" cy="40" r="3.6"/><circle cx="40" cy="40" r="3.6" fill="#0369A1"/><circle cx="50" cy="40" r="3.6"/><circle cx="30" cy="50" r="3.6"/><circle cx="40" cy="50" r="3.6"/><circle cx="50" cy="50" r="3.6"/></g>
+            <text x="40" y="98" text-anchor="middle" fill="#0369A1">d = 1</text>
+          </g>
+          <g transform="translate(110 10)">
+            <use href="#sample-board"/>
+            <path d="M20 20h40v40h-40Z" fill="#0EA5E9" fill-opacity=".09" stroke="#7dd3fc" stroke-width="1.5"/>
+            <g fill="#0EA5E9"><circle cx="20" cy="20" r="3.6"/><circle cx="40" cy="20" r="3.6"/><circle cx="60" cy="20" r="3.6"/><circle cx="20" cy="40" r="3.6"/><circle cx="40" cy="40" r="3.6" fill="#0369A1"/><circle cx="60" cy="40" r="3.6"/><circle cx="20" cy="60" r="3.6"/><circle cx="40" cy="60" r="3.6"/><circle cx="60" cy="60" r="3.6"/></g>
+            <text x="40" y="98" text-anchor="middle" fill="#0369A1">d = 2</text>
+          </g>
+          <g transform="translate(208 10)">
+            <use href="#sample-board"/>
+            <path d="M10 10h60v60h-60Z" fill="#0EA5E9" fill-opacity=".09" stroke="#7dd3fc" stroke-width="1.5"/>
+            <g fill="#0EA5E9"><circle cx="10" cy="10" r="3.6"/><circle cx="40" cy="10" r="3.6"/><circle cx="70" cy="10" r="3.6"/><circle cx="10" cy="40" r="3.6"/><circle cx="40" cy="40" r="3.6" fill="#0369A1"/><circle cx="70" cy="40" r="3.6"/><circle cx="10" cy="70" r="3.6"/><circle cx="40" cy="70" r="3.6"/><circle cx="70" cy="70" r="3.6"/></g>
+            <text x="40" y="98" text-anchor="middle" fill="#0369A1">d = 3</text>
+          </g>
+        </svg>
+        <p>At S2–S4, the decoder mixes dilation rates to see different amounts of context. Weighted fusion brings that context back to the fine roof edges at S1, where a single <strong>3 × 3</strong> filter operates.</p>
       </article>
     </div>
     <div class="card method-frame" id="inference" data-phase="training">
@@ -243,15 +346,26 @@
     <header class="section-head">
       <div class="eyebrow">Discovery</div>
       <h2>The Region operator explains two‑thirds of the variation in test F1</h2>
-      <p>Which evidence should each stream see? We tested all 49 pairings of seven temporal operators on DSIFN-CD, averaging each pair over three independent seeds.</p>
+      <p>Each operator picks which features to pass forward. We paired all seven Region choices with all seven Boundary choices on DSIFN-CD and averaged three seeds per pair.</p>
     </header>
     <div class="card study-card" id="operators">
       <div class="study-head">
-        <h3>How the two choices interact</h3>
+        <h3>What does each operator keep?</h3>
         <div class="seg" id="study-view" role="group" aria-label="Operator study view">
           <button aria-pressed="true" aria-controls="study-summary">Variance &amp; ranking</button>
           <button aria-pressed="false" aria-controls="study-grid">Inspect 7×7 matrix</button>
         </div>
+      </div>
+      <div class="operator-demo">
+        <div class="operator-inputs">
+          <div class="seg" id="operator-key" role="group" aria-label="Explore the inputs of each temporal operator"></div>
+          <div class="operator-channels" aria-hidden="true">
+            <span>F₁</span><span>F₂</span><span>A</span><span>Δ</span>
+          </div>
+          <output id="operator-formula" aria-live="polite"></output>
+        </div>
+        <p id="operator-meaning" aria-live="polite"></p>
+        <p>F₁ and F₂ are feature maps for the two dates. F1 is the changed-class score. Δ = F₂ − F₁ gives the signed change and A = |Δ| gives its magnitude. Brackets join channels, so FP = [F₁, F₂].</p>
       </div>
       <div id="study-summary" class="study-split" data-study-animation>
         <div>
@@ -276,7 +390,7 @@
         <div>
           <h4>Mean test F1 by Region operator (%) ↑</h4>
           <div id="region-means"></div>
-          <p class="study-note">Each bar averages the seven Boundary choices in one row. The residual is the share left after subtracting both operator contributions.</p>
+          <p class="study-note">Each bar averages seven Boundary choices. For BF1, the Region and Boundary shares of variation are 42.11% and 5.74%. These shares describe the 49 pairs.</p>
         </div>
       </div>
       <div id="study-grid" hidden>
@@ -294,6 +408,14 @@
         <p class="study-note">Across the test grid, FA/AD had the highest F1 (71.43%) and FS/FULL had the highest BF1 (38.97%). These retrospective maxima played no role in selection.</p>
       </div>
       <p class="study-selected"><strong>FULL / AS</strong><span>Selected by validation F1 <b>93.32%</b></span><span>Test F1 <b>70.56%</b></span><span>Test BF1 <b>37.15%</b></span></p>
+      <div class="study-applications">
+        <div class="study-head">
+          <h3>Which pair fits each task?</h3>
+          <div class="seg" id="application-choice" role="group" aria-label="Retrospective ranking objective"></div>
+        </div>
+        <div id="application-readout" aria-live="polite" aria-atomic="true"></div>
+        <p>Only validation F1 selected the model. Each percentile describes rank within one task. The tasks use different criteria, so their percentiles are not comparable.</p>
+      </div>
     </div>
 
     <div class="card study-card" id="features">
@@ -321,28 +443,76 @@
   <div class="wrap">
     <header class="section-head">
       <div class="eyebrow">Ablation study</div>
-      <h2>Blocking boundary gradients erases most of the gain</h2>
-      <p>On DSIFN-CD, the detached head learns to find edges on its own. Reconnecting it lets the same errors update the shared encoder. Both operators stay fixed across three matched seeds.</p>
+      <h2>What does the encoder learn from edges?</h2>
+      <p>The Region decoder learns where change occurred. When the Boundary head sends back its errors, it also trains the shared features that the decoder reads. The matched experiment tests this connection on DSIFN-CD.</p>
     </header>
-    <div class="card study-split" id="gradient-study" data-study-animation>
-      <div>
-        <h3>Isolate the gradient</h3>
-        <p class="study-note">Test scores over three matched seeds</p>
+    <article class="card" id="gradient-path" data-control="G2">
+  <header><h3>Where does the boundary loss go?</h3>
+    <div class="seg" role="group" id="gradient-mode" aria-label="Boundary supervision control">
+      <button aria-pressed="false">G0 · Inactive</button><button aria-pressed="false">G1 · Detached</button><button aria-pressed="true">G2 · Connected</button>
+    </div>
+  </header>
+  <div class="gradient-diagram">
+    <div class="route-start">Boundary loss</div>
+    <div class="route-line"><span id="route-note"></span></div>
+    <div class="route-stem">Shared encoder<small>Stem · S1 · S2</small></div>
+    <span class="route-forward" aria-hidden="true">→</span>
+    <div class="route-region">Region decoder<small>Same deployment graph</small></div>
+    <div class="route-readout"><strong id="gradient-score"></strong><span id="gradient-f1"></span></div>
+  </div>
+  <p id="gradient-explain" aria-live="polite"></p>
+</article>
+
+    <div id="gradient-study">
+      <div class="card" data-study-animation>
+        <h3>What changes when gradients reach S1–S2?</h3>
+        <p class="study-note">DSIFN-CD test · Three matched seeds · Same inference graph</p>
         <div class="study-key"><span>Changed F1 (%) ↑</span><span>Boundary F1 (%) ↑</span></div>
         <div id="gradient-bars"></div>
-        <div class="study-gain"><b>+1.39 pp F1</b><b>+2.08 pp BF1</b></div>
-        <p class="study-note">Connected versus detached supervision, in percentage points.</p>
+        <div class="study-gain"><b>+2.08 pp BF1</b><b>+1.39 pp F1</b></div>
+        <p class="study-note">G1 → G2 lifts BF1 from <b>35.07%</b> to <b>37.15%</b>. The improvement is evidence that boundary feedback helps the shared representation. The study measures the resulting masks.</p>
       </div>
-      <div>
-        <h3>Build up the model</h3>
-        <p class="study-note">Separate component ablation · DSIFN-CD test</p>
+      <div class="card" data-study-animation>
+        <h3>Which components help the mask?</h3>
+        <p class="study-note">DSIFN-CD test · Successive builds · Scores in %</p>
         <table id="build-steps">
           <thead><tr><th scope="col">Component</th><th scope="col">F1 ↑</th><th scope="col">BF1 ↑</th><th scope="col">Params (M) ↓</th></tr></thead>
           <tbody></tbody>
         </table>
-        <p class="study-note">The training graph has <b>57.44M</b> parameters. Removing the Boundary stream and four side heads leaves <b>56.48M</b> at inference.</p>
+        <p class="study-note">B0 → B5 raises BF1 from <b>30.21%</b> to <b>37.15%</b>. The separate G1 → G2 comparison isolates encoder feedback. Deployment removes the auxiliary heads (<b>57.44M → 56.48M</b>).</p>
       </div>
     </div>
+    <div id="sensitivity">
+  <article class="card" id="decoder-study" data-study-animation>
+    <h3>Which decoder traces the edges best?</h3>
+    <p class="study-note">DSIFN-CD test · Separate decoder variants · Scores in %</p>
+    <table aria-label="Decoder variants on DSIFN-CD, test scores in percent">
+      <thead><tr><th scope="col">Decoder</th><th scope="col">F1 ↑</th><th scope="col">BF1 ↑</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p class="study-note" id="decoder-conclusion"></p>
+  </article>
+  <article class="card" id="weight-study" data-study-animation>
+    <h3>How much weight should edges get?</h3>
+    <p class="study-note">DSIFN-CD test · Mean over three seeds · Scores in %</p>
+    <div class="seg" role="group" id="weight-metric" aria-label="Boundary loss sensitivity metric">
+      <button aria-pressed="true">BF1 ↑</button>
+      <button aria-pressed="false">F1 ↑</button>
+      <button aria-pressed="false">IoU ↑</button>
+    </div>
+    <figure>
+      <div id="weight-plot">
+        <svg aria-hidden="true" viewBox="0 0 14 100" preserveAspectRatio="none">
+          <path pathLength="100" stroke-dasharray="100 100" data-arc="100" vector-effect="non-scaling-stroke"/>
+        </svg>
+        <ol aria-live="polite" aria-atomic="true"></ol>
+      </div>
+      <figcaption>Boundary loss weight λ<sub>B</sub> · evenly spaced settings</figcaption>
+    </figure>
+    <p class="study-note" id="weight-conclusion"></p>
+  </article>
+</div>
+
   </div>
 </section>
 
@@ -350,8 +520,8 @@
   <div class="wrap">
     <header class="section-head">
       <div class="eyebrow">Benchmarks</div>
-      <h2>Consistent boundary leadership across four remote sensing benchmarks</h2>
-      <p>Which methods find the right pixels, and which trace the best edges? Compare the ten highest scores for each metric among 25 evaluated methods.</p>
+      <h2>The highest boundary F1 on all four benchmarks</h2>
+      <p>On SYSU-CD, ORBIT-Mamba ranks second for changed-class F1 but leads on BF1. Switch metrics to see how the ten highest-scoring methods change across the 25 evaluated models.</p>
     </header>
     <div class="bench-filters">
       <div class="seg" id="bench-data" role="group" aria-label="Choose a benchmark">
@@ -362,7 +532,7 @@
       </div>
     </div>
     <div id="bench-cards" class="bench-pair"></div>
-    <p class="bench-note">Three independent seeds. BF1 averages all tiles at a two-pixel matching tolerance. Two empty bands score 1, one empty band or no matches score 0.</p>
+    <p class="bench-note">Three independent seeds. BF1 averages all tiles at a two-pixel matching tolerance. <a href="#bf1">Try the boundary scoring example ↑</a></p>
     <article class="card bench-table-card">
       <h3>Accuracy and compute side by side</h3>
       <p class="bench-sub">Scores in percent. Best values are bold across the full 25-method comparison. Parameter counts include training heads.</p>
@@ -415,7 +585,7 @@
           <p class="bench-sub">WHU-CD · Mean absolute tile area error (px²) ↓</p>
           <div id="bench-errors"></div>
           <div class="bench-callout"><b>−40.9% area error</b><span>compared with ChangeMamba</span></div>
-          <p class="bench-sub">ORBIT-Mamba reaches <strong>85.14% object F1</strong> on WHU-CD. Object matches reveal errors that can cancel out in a tile’s total area.</p>
+          <p class="bench-sub">ORBIT-Mamba reaches <strong>85.14% object F1</strong> on WHU-CD. Within a tile, eight-connected objects are paired one-to-one in descending IoU at a minimum of 0.5. Area MAE measures the absolute error in the tile’s changed area.</p>
         </div>
         <div id="bench-pareto" hidden>
           <h3>Speed and accuracy</h3>
