@@ -1,8 +1,8 @@
-import {data, CONFIG} from './data.js?v=b414a4ebfb01'
+import {data, CONFIG} from './data.js?v=ac0ee4282c72'
 import {compare} from './compare.js?v=e4434085df5d'
 import {graph} from './graph.js?v=4f09c3d35d23'
 import {media} from './media.js?v=fb967efec6bd'
-import {results} from './results.js?v=6bb97f1e6d20'
+import {results} from './results.js?v=48cd63a327b2'
 
 const $ = s => document.querySelector(s)
 function group(id, update) {
@@ -24,19 +24,7 @@ function group(id, update) {
   })
   return choose
 }
-if (CONFIG.ARXIV_URL) {
-  const link = document.createElement('a')
-  link.href = CONFIG.ARXIV_URL
-  link.className = 'btn'
-  link.id = 'paper'
-  link.textContent = 'Paper · arXiv ↗'
-  $('#paper').replaceWith(link)
-  const figures = link.cloneNode()
-  figures.removeAttribute('id')
-  figures.removeAttribute('class')
-  figures.textContent = 'Paper · Figs. 2–4 for dimensions and equations ↗'
-  $('#paper-figures').replaceWith(figures)
-}
+for (const link of [$('#paper'),$('#paper-figures')]) link.href=CONFIG.ARXIV_URL
 const nav = $('nav'), menu = $('.menu'), rail = [...document.querySelectorAll('.rail a')]
 const links = [...document.querySelectorAll('.links a')]
 const sections = [...document.querySelectorAll('main > section')].reverse()
@@ -108,7 +96,7 @@ for (const run of [media,compare,boundaryLab,graph,sensitivity,discovery,gradien
 }
 
 
-// Five decoded sheets are shared by all fifteen sites. The grid never moves.
+// Five decoded sheets are shared by all 24 sites. The grid never moves.
 function earthGallery(){
   const grid = $('.mosaic'), tiles = [...grid.children], motion = $('#motion')
   const gallery = $('#earth-gallery'), slider = gallery.querySelector('input')
@@ -128,8 +116,8 @@ function earthGallery(){
   let visible = false, timer, generation = 0, tick = 0
   const frame = tiles.map(()=>4)
   // Sweep one diagonal at a time. The middle and lower rows run at half speed.
-  const cadence = 950, step = cadence/5
-  const phases = tiles.map((_,i)=>(i%5 + 2*Math.floor(i/5))%5)
+  const cadence = 950, step = cadence/6
+  const phases = tiles.map((_,i)=>(i%6 + 2*Math.floor(i/6))%6)
   function play(){
     clearTimeout(timer)
     const token = ++generation
@@ -142,8 +130,8 @@ function earthGallery(){
   }
   async function advance(token){
     const start = performance.now()
-    const cells = tiles.map((_,i)=>i).filter(i=>phases[i]===tick%5 &&
-      (i<5 || Math.floor(tick/5)%2===(i<10?0:1)))
+    const cells = tiles.map((_,i)=>i).filter(i=>phases[i]===tick%6 &&
+      (i<6 || Math.floor(tick/6)%2===Math.floor(i/6)%2))
     try {
       await Promise.all(cells.map(i=>load((frame[i]+1)%5)))
     } catch {
@@ -160,6 +148,7 @@ function earthGallery(){
       if (reduce.matches) old.remove()
       else fresh.animate([{opacity:0},{opacity:1}],{duration:520,easing:'ease-in-out'}).onfinish=()=>old.remove()
     }
+    if (tick%6===3 && visible && !paused) load((frame[0]+1)%5).catch(()=>{})
     tick++
     timer = setTimeout(()=>advance(token),Math.max(50,step-(performance.now()-start)))
   }

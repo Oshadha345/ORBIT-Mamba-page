@@ -1,4 +1,4 @@
-import {data as d} from './data.js?v=b414a4ebfb01'
+import {data as d} from './data.js?v=ac0ee4282c72'
 
 const datasets=['DSIFN-CD','LEVIR-CD+','SYSU-CD','WHU-CD']
 const ours='ORBIT-Mamba'
