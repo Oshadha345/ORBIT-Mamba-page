@@ -1,0 +1,181 @@
+WEBVTT
+
+1
+00:00:00.333 --> 00:00:03.433
+A river changes course.
+A new island forms.
+
+2
+00:00:03.700 --> 00:00:06.067
+ORBIT-Mamba asks a simple question.
+
+3
+00:00:06.133 --> 00:00:07.967
+Where exactly does the change end?
+
+4
+00:00:08.167 --> 00:00:11.967
+These roofs are gone. A few wrong
+pixels can join two buildings.
+
+5
+00:00:12.133 --> 00:00:13.800
+Pixel overlap can miss that.
+
+6
+00:00:13.867 --> 00:00:15.967
+Boundary F1 checks the edges.
+
+7
+00:00:16.100 --> 00:00:18.067
+Match both ways within two pixels.
+
+8
+00:00:18.133 --> 00:00:19.967
+Then average over all images.
+
+9
+00:00:20.300 --> 00:00:22.667
+One shared encoder reads both dates,
+
+10
+00:00:22.733 --> 00:00:25.467
+from fine roof corners to
+the wider neighborhood.
+
+11
+00:00:26.300 --> 00:00:29.000
+The sign tells us which
+way features changed.
+
+12
+00:00:29.233 --> 00:00:31.600
+The absolute difference tells us how much.
+
+13
+00:00:32.267 --> 00:00:35.333
+Each stream has seven ways
+to combine this evidence.
+
+14
+00:00:35.567 --> 00:00:37.967
+The team tested all forty-nine pairings.
+
+15
+00:00:38.133 --> 00:00:42.067
+Validation chose both dates and
+both differences for regions,
+
+16
+00:00:42.133 --> 00:00:43.900
+only differences for edges.
+
+17
+00:00:44.233 --> 00:00:46.700
+The region stream uses all four scales.
+
+18
+00:00:46.900 --> 00:00:49.300
+The boundary stream keeps the two finest,
+
+19
+00:00:49.367 --> 00:00:50.967
+where edges remain visible.
+
+20
+00:00:51.133 --> 00:00:53.500
+D-RBM boosts region features.
+
+21
+00:00:53.567 --> 00:00:55.700
+For edges, it combines a learned response
+
+22
+00:00:55.767 --> 00:00:57.967
+with gradients from a Sobel filter.
+
+23
+00:00:58.167 --> 00:01:00.600
+The decoder adapts its
+field of view to the scene
+
+24
+00:01:00.667 --> 00:01:04.800
+and combines all four scales
+into one final change mask.
+
+25
+00:01:05.300 --> 00:01:07.667
+During training, errors along the boundary
+
+26
+00:01:07.733 --> 00:01:11.167
+send a signal back to the early
+layers of the shared encoder.
+
+27
+00:01:12.267 --> 00:01:13.933
+Across three matched seeds,
+
+28
+00:01:14.000 --> 00:01:16.567
+the team blocked this
+signal to test its effect.
+
+29
+00:01:17.100 --> 00:01:19.467
+Restoring that signal raised boundary F1
+
+30
+00:01:19.533 --> 00:01:21.967
+by just over two percentage points.
+
+31
+00:01:22.300 --> 00:01:23.967
+At deployment, the boundary stream
+
+32
+00:01:24.033 --> 00:01:25.900
+and four training heads come off.
+
+33
+00:01:27.300 --> 00:01:31.900
+The mask stays the same. Edge
+supervision adds no cost at inference.
+
+34
+00:01:32.300 --> 00:01:34.800
+Of twenty-five methods, ORBIT-Mamba led
+
+35
+00:01:34.867 --> 00:01:38.533
+on average boundary F1
+across all four benchmarks.
+
+36
+00:01:39.100 --> 00:01:41.800
+For changed pixels, the
+model ranked first on three
+
+37
+00:01:41.867 --> 00:01:45.967
+of the four datasets and
+second on the fourth, SYSU.
+
+38
+00:01:46.167 --> 00:01:50.167
+For buildings, the team also checked
+how well individual objects matched,
+
+39
+00:01:50.233 --> 00:01:52.767
+beyond counting changed pixels.
+
+40
+00:01:53.300 --> 00:01:56.867
+Mean area error per tile fell
+by nearly forty-one percent
+
+41
+00:01:56.933 --> 00:01:59.067
+against the best competing method.

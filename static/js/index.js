@@ -1,7 +1,7 @@
 import {data, CONFIG} from './data.js?v=ac0ee4282c72'
 import {compare} from './compare.js?v=e4434085df5d'
 import {graph} from './graph.js?v=4f09c3d35d23'
-import {media} from './media.js?v=fb967efec6bd'
+import {media} from './media.js?v=924ce5a8f2cc'
 import {results} from './results.js?v=48cd63a327b2'
 
 const $ = s => document.querySelector(s)
